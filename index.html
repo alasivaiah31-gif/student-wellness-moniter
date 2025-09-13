@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>MoodFlow — Daily Mental Wellness Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg1:#0f1020; /* Deep twilight */
+      --bg2:#171a37; /* Indigo night */
+      --brand:#6ee7f9; /* Aqua */
+      --brand-2:#a78bfa; /* Soft violet */
+      --ok:#34d399; /* green */
+      --warn:#f59e0b; /* amber */
+      --bad:#ef4444; /* red */
+      --text:#e5e7eb; /* light */
+      --muted:#a5b4fc;
+    }
+    html,body{height:100%}
+    body{font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:var(--text); background: radial-gradient(1200px 800px at 20% -10%, #1c1f4a 0%, rgba(28,31,74,0) 60%), radial-gradient(1000px 700px at 120% 20%, #0a4a5f 0%, rgba(10,74,95,0) 55%), linear-gradient(180deg, var(--bg1), var(--bg2));}
+    /* Soft glass card */
+    .glass{background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); backdrop-filter: blur(10px); border:1px solid rgba(255,255,255,0.08); box-shadow: 0 10px 30px rgba(0,0,0,0.35);}
+    .ring-brand{box-shadow: 0 0 0 3px rgba(167,139,250,0.25);}
+    .chip{transition: transform .08s ease, box-shadow .2s ease}
+    .chip:active{transform: translateY(1px)}
+    .grad-brand{background: linear-gradient(135deg, rgba(110,231,249,0.15), rgba(167,139,250,0.15)); border:1px solid rgba(167,139,250,0.25)}
+    .gradient-text{background: linear-gradient(90deg, #a78bfa, #6ee7f9); -webkit-background-clip:text; background-clip:text; color: transparent;}
+    .btn{transition: transform .08s ease, filter .2s ease}
+    .btn:active{transform: translateY(1px)}
+    .fade-in{animation: fade .5s ease both}
+    @keyframes fade{from{opacity:0; transform: translateY(6px)} to{opacity:1; transform:none}}
+    /* Chart canvas tidy */
+    canvas{max-width:100%}
+    /* Mobile handle for bottom sheet */
+    .handle{width:44px; height:5px; border-radius:999px; background:rgba(255,255,255,.2); margin:10px auto}
+  </style>
+</head>
+<body class="min-h-screen">
+  <div class="relative">
+    <!-- Header -->
+    <header class="max-w-6xl mx-auto px-5 md:px-8 pt-8 md:pt-12">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center grad-brand">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M4 12c0-4.418 3.582-8 8-8 3.56 0 6.59 2.31 7.6 5.5" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M20 12c0 4.418-3.582 8-8 8-3.56 0-6.59-2.31-7.6-5.5" stroke="#6ee7f9" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="2.5" fill="#6ee7f9" opacity=".8"/>
+            </svg>
+          </div>
+          <div>
+            <div class="text-xl font-extrabold tracking-tight">MoodFlow</div>
+            <div class="text-xs text-indigo-200/70">Daily mental wellness</div>
+          </div>
+        </div>
+        <div class="hidden sm:flex items-center gap-3">
+          <button id="exportBtn" class="btn px-4 py-2 rounded-lg glass hover:brightness-110">Export Data</button>
+          <button id="clearBtn" class="btn px-4 py-2 rounded-lg text-slate-900 font-semibold" style="background:linear-gradient(90deg,#6ee7f9,#a78bfa)">Reset</button>
+        </div>
+      </div>
+      <div class="mt-6 md:mt-10">
+        <h1 class="text-3xl md:text-5xl font-extrabold leading-tight">
+          Track your mood. <span class="gradient-text">Understand your mind.</span> Grow healthier habits.
+        </h1>
+        <p class="text-indigo-100/80 mt-3 md:mt-4 max-w-2xl">Quick daily check-ins, helpful insights, and gentle recommendations—designed to support your mental well-being.</p>
+      </div>
+    </header>
+
+    <!-- Main -->
+    <main class="max-w-6xl mx-auto px-5 md:px-8 mt-8 md:mt-10 grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8 pb-24">
+      <!-- Left: Check-in -->
+      <section class="lg:col-span-2 glass rounded-2xl p-5 md:p-6 fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg md:text-xl font-semibold">Today’s Check-in</h2>
+          <div id="todayLabel" class="text-sm text-indigo-200/70"></div>
+        </div>
+
+        <!-- Mood scale -->
+        <div class="grid grid-cols-5 gap-2 sm:gap-3">
+          <!-- Mood buttons created with JS as well; keep placeholders for progressive render -->
+          <div id="moodRow" class="col-span-5 flex flex-wrap gap-2 sm:gap-3"></div>
+        </div>
+
+        <!-- Note input -->
+        <div class="mt-5">
+          <label class="block text-sm mb-2 text-indigo-100/80">What’s on your mind?</label>
+          <textarea id="noteInput" rows="3" placeholder="Write a few words about your day…" class="w-full glass rounded-xl p-3 md:p-4 outline-none focus:ring-2 ring-brand placeholder-indigo-200/50"></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-3 mt-3">
+            <!-- Feelings chips -->
+            <div class="flex flex-wrap gap-2">
+              <button data-chip="grateful" class="chip px-3 py-1.5 rounded-full text-xs glass hover:brightness-110">#grateful</button>
+              <button data-chip="stressed" class="chip px-3 py-1.5 rounded-full text-xs glass hover:brightness-110">#stressed</button>
+              <button data-chip="energized" class="chip px-3 py-1.5 rounded-full text-xs glass hover:brightness-110">#energized</button>
+              <button data-chip="anxious" class="chip px-3 py-1.5 rounded-full text-xs glass hover:brightness-110">#anxious</button>
+              <button data-chip="calm" class="chip px-3 py-1.5 rounded-full text-xs glass hover:brightness-110">#calm</button>
+            </div>
+            <div class="flex items-center gap-3">
+              <div id="sentimentBadge" class="text-xs px-2.5 py-1 rounded-full glass">Sentiment: —</div>
+              <button id="saveBtn" class="btn px-4 py-2 rounded-lg text-slate-900 font-semibold" style="background:linear-gradient(90deg,#6ee7f9,#a78bfa)">Save Check-in</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Daily tip -->
+      <aside class="glass rounded-2xl p-5 md:p-6 fade-in">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg md:text-xl font-semibold">Your Wellness Tip</h2>
+          <button id="newTipBtn" class="btn px-3 py-1.5 rounded-lg glass text-sm hover:brightness-110">New tip</button>
+        </div>
+        <div class="mt-4">
+          <div id="tipCard" class="rounded-xl grad-brand p-4">
+            <div class="text-sm text-indigo-100/80">Today</div>
+            <div id="tipText" class="mt-2 text-base font-semibold"></div>
+          </div>
+        </div>
+        <div class="mt-5">
+          <h3 class="text-sm font-semibold mb-2">Quick Actions</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <button class="btn glass p-3 rounded-xl flex items-center justify-center gap-2 hover:brightness-110" data-quick="breathe">
+              <span>🫁</span><span>2‑min breathe</span>
+            </button>
+            <button class="btn glass p-3 rounded-xl flex items-center justify-center gap-2 hover:brightness-110" data-quick="walk">
+              <span>🚶</span><span>5‑min walk</span>
+            </button>
+            <button class="btn glass p-3 rounded-xl flex items-center justify-center gap-2 hover:brightness-110" data-quick="journal">
+              <span>📝</span><span>Journal prompt</span>
+            </button>
+            <button class="btn glass p-3 rounded-xl flex items-center justify-center gap-2 hover:brightness-110" data-quick="hydrate">
+              <span>💧</span><span>Drink water</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Trends -->
+      <section class="lg:col-span-2 glass rounded-2xl p-5 md:p-6 fade-in">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg md:text-xl font-semibold">Mood Trends</h2>
+          <div class="flex items-center gap-2">
+            <select id="rangeSelect" class="glass rounded-lg px-3 py-1.5 text-sm outline-none">
+              <option value="7">Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+            <button id="toggleViewBtn" class="btn glass px-3 py-1.5 rounded-lg text-sm hover:brightness-110">Bars</button>
+          </div>
+        </div>
+        <div class="mt-4">
+          <canvas id="trendCanvas" height="180"></canvas>
+        </div>
+        <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="glass rounded-xl p-3">
+            <div class="text-xs text-indigo-200/70">Average mood</div>
+            <div id="avgMood" class="text-2xl font-extrabold mt-1">—</div>
+          </div>
+          <div class="glass rounded-xl p-3">
+            <div class="text-xs text-indigo-200/70">Positive days</div>
+            <div id="posDays" class="text-2xl font-extrabold mt-1">—</div>
+          </div>
+          <div class="glass rounded-xl p-3">
+            <div class="text-xs text-indigo-200/70">Neutral days</div>
+            <div id="neuDays" class="text-2xl font-extrabold mt-1">—</div>
+          </div>
+          <div class="glass rounded-xl p-3">
+            <div class="text-xs text-indigo-200/70">Low days</div>
+            <div id="lowDays" class="text-2xl font-extrabold mt-1">—</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="glass rounded-2xl p-5 md:p-6 fade-in">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg md:text-xl font-semibold">Recent Check-ins</h2>
+          <button id="deleteLastBtn" class="btn px-3 py-1.5 rounded-lg glass text-sm hover:brightness-110">Undo last</button>
+        </div>
+        <ul id="historyList" class="mt-4 space-y-3 max-h-80 overflow-auto pr-1"></ul>
+      </section>
+    </main>
+
+    <!-- Mobile bottom actions -->
+    <div class="fixed bottom-0 left-0 right-0 sm:hidden">
+      <div class="glass rounded-t-2xl p-3">
+        <div class="handle"></div>
+        <div class="flex items-center justify-between">
+          <button id="mbExport" class="btn px-3 py-2 rounded-lg glass text-sm">Export</button>
+          <button id="mbTip" class="btn px-3 py-2 rounded-lg glass text-sm">New tip</button>
+          <button id="mbReset" class="btn px-3 py-2 rounded-lg text-slate-900 font-semibold" style="background:linear-gradient(90deg,#6ee7f9,#a78bfa)">Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Small, friendly on-page data model stored in localStorage
+    const STORAGE_KEY = 'moodflow_entries_v1';
+
+    const state = {
+      entries: loadEntries(), // [{id, date, mood(1-5), note, chips[], sentiment{-1..1}}]
+      selectedMood: null,
+      view: 'line' // or 'bar'
+    };
+
+    const tips = [
+      "Take 6 slow breaths. In through your nose for 4, out for 6.",
+      "Do a 5‑minute walk and notice 3 things you can see, hear, and feel.",
+      "Write one sentence about something you appreciate today.",
+      "Drink a glass of water and stretch your shoulders for 30 seconds.",
+      "Text someone a kind message. Connection lifts mood.",
+      "Spend 2 minutes tidying your space—small wins help momentum.",
+      "Name the feeling you have right now. Noticing is progress."
+    ];
+
+    const positiveWords = ["grateful","calm","hope","relaxed","joy","proud","love","excited","energized","okay","good","great","better"];
+    const negativeWords = ["stressed","anxious","tired","sad","angry","overwhelmed","worried","lonely","down","bad"];
+    const neutralWords  = ["fine","okay","meh","normal"];
+
+    // Elements
+    const todayLabel = document.getElementById('todayLabel');
+    const moodRow = document.getElementById('moodRow');
+    const noteInput = document.getElementById('noteInput');
+    const sentimentBadge = document.getElementById('sentimentBadge');
+    const saveBtn = document.getElementById('saveBtn');
+    const rangeSelect = document.getElementById('rangeSelect');
+    const toggleViewBtn = document.getElementById('toggleViewBtn');
+    const trendCanvas = document.getElementById('trendCanvas');
+    const avgMoodEl = document.getElementById('avgMood');
+    const posDaysEl = document.getElementById('posDays');
+    const neuDaysEl = document.getElementById('neuDays');
+    const lowDaysEl = document.getElementById('lowDays');
+    const historyList = document.getElementById('historyList');
+    const tipText = document.getElementById('tipText');
+
+    // Header buttons
+    const exportBtn = document.getElementById('exportBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const newTipBtn = document.getElementById('newTipBtn');
+    const mbExport = document.getElementById('mbExport');
+    const mbReset = document.getElementById('mbReset');
+    const mbTip = document.getElementById('mbTip');
+
+    // Utilities
+    function loadEntries(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      }catch(e){ return []; }
+    }
+    function saveEntries(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+      renderAll();
+    }
+    function formatDate(d){
+      const dt = (d instanceof Date)? d : new Date(d);
+      return dt.toLocaleDateString(undefined, { year:'numeric', month:'short', day:'numeric' });
+    }
+    function todayISO(){ const d=new Date(); d.setHours(0,0,0,0); return d.toISOString(); }
+
+    // Simple sentiment analysis (keyword based, safe and fast)
+    function analyzeSentiment(text){
+      const t = (text||'').toLowerCase();
+      let score = 0;
+      positiveWords.forEach(w=>{ if(t.includes(w)) score+=1; });
+      negativeWords.forEach(w=>{ if(t.includes(w)) score-=1; });
+      // neutral words nudge toward neutral (no score change)
+      let magnitude = Math.max(-3, Math.min(3, score));
+      // Normalize to -1..1
+      const norm = magnitude/3;
+      return Number(norm.toFixed(2));
+    }
+    function sentimentLabel(score){
+      if(score > 0.25) return {text:'Positive', color:'var(--ok)'};
+      if(score < -0.25) return {text:'Negative', color:'var(--bad)'};
+      return {text:'Neutral', color:'var(--warn)'};
+    }
+
+    // Build mood buttons
+    const moods = [
+      {id:1, label:'Very Low', emoji:'😞', color:'var(--bad)'},
+      {id:2, label:'Low', emoji:'🙁', color:'#f87171'},
+      {id:3, label:'Okay', emoji:'😐', color:'var(--warn)'},
+      {id:4, label:'Good', emoji:'🙂', color:'#34d399'},
+      {id:5, label:'Great', emoji:'😄', color:'var(--ok)'},
+    ];
+    function renderMoodButtons(){
+      moodRow.innerHTML = '';
+      moods.forEach(m=>{
+        const btn = document.createElement('button');
+        btn.className = 'btn w-full sm:w-auto flex-1 glass rounded-xl p-3 sm:p-4 text-left';
+        btn.setAttribute('data-mood', m.id);
+        btn.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span class="text-xl sm:text-2xl">${m.emoji}</span>
+            <div>
+              <div class="text-sm sm:text-base font-semibold">${m.label}</div>
+              <div class="text-xs text-indigo-200/70">Level ${m.id}</div>
+            </div>
+          </div>
+        `;
+        btn.addEventListener('click', ()=>{
+          state.selectedMood = m.id;
+          // visual feedback
+          [...moodRow.children].forEach(c=>c.style.outline='none');
+          btn.style.outline = `2px solid ${m.color}`;
+          btn.style.boxShadow = '0 0 0 3px rgba(167,139,250,0.25)';
+          Array.from(moodRow.children).forEach(el=>{ if(el!==btn){ el.style.boxShadow='none'; }});
+        });
+        moodRow.appendChild(btn);
+      });
+    }
+
+    // Chips add to note
+    document.querySelectorAll('[data-chip]').forEach(ch=>{
+      ch.addEventListener('click', ()=>{
+        const tag = ch.getAttribute('data-chip');
+        const cur = noteInput.value.trim();
+        noteInput.value = (cur ? cur + ' ' : '') + '#' + tag;
+        runSentiment();
+      });
+    });
+
+    // Sentiment live update
+    noteInput.addEventListener('input', runSentiment);
+    function runSentiment(){
+      const score = analyzeSentiment(noteInput.value);
+      const {text,color} = sentimentLabel(score);
+      sentimentBadge.textContent = `Sentiment: ${text}`;
+      sentimentBadge.style.borderColor = color;
+      sentimentBadge.style.color = color;
+    }
+
+    // Save entry
+    saveBtn.addEventListener('click', ()=>{
+      if(!state.selectedMood){
+        toast('Please pick a mood level to save.');
+        return;
+      }
+      const note = noteInput.value.trim();
+      const score = analyzeSentiment(note);
+      const chips = (note.match(/#\w+/g)||[]).map(s=>s.replace('#','').toLowerCase());
+      const entry = {
+        id: Date.now(),
+        date: todayISO(),
+        mood: state.selectedMood,
+        note,
+        chips,
+        sentiment: score
+      };
+      // If an entry exists for today, replace it
+      const dayKey = new Date(entry.date).toDateString();
+      const idx = state.entries.findIndex(e=> new Date(e.date).toDateString() === dayKey);
+      if(idx>=0){ state.entries[idx] = entry; } else { state.entries.push(entry); }
+      // Keep only last 90 entries to stay light
+      if(state.entries.length>90){ state.entries = state.entries.slice(-90); }
+      saveEntries();
+      // reset UI
+      state.selectedMood = null;
+      noteInput.value = '';
+      runSentiment();
+      [...moodRow.children].forEach(c=>{c.style.outline='none'; c.style.boxShadow='none';});
+      toast('Check-in saved. Nice job showing up for yourself 💜');
+    });
+
+    // Undo last
+    document.getElementById('deleteLastBtn').addEventListener('click', ()=>{
+      if(state.entries.length===0){ toast('No entries yet.'); return; }
+      state.entries.pop();
+      saveEntries();
+      toast('Last check-in removed.');
+    });
+
+    // Export data (downloads JSON file)
+    function exportData(){
+      const data = JSON.stringify(state.entries, null, 2);
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'moodflow_export.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast('Your data file has been downloaded.');
+    }
+    exportBtn.addEventListener('click', exportData);
+    mbExport.addEventListener('click', exportData);
+
+    // Reset
+    function resetAll(){
+      if(!confirm('Reset all your local data? This cannot be undone.')) return;
+      state.entries = [];
+      saveEntries();
+      toast('All data cleared locally.');
+    }
+    clearBtn.addEventListener('click', resetAll);
+    mbReset.addEventListener('click', resetAll);
+
+    // Tips
+    function newTip(){
+      const pick = tips[Math.floor(Math.random()*tips.length)];
+      tipText.textContent = pick;
+    }
+    newTipBtn.addEventListener('click', newTip);
+    mbTip.addEventListener('click', newTip);
+
+    // Quick actions give gentle nudges
+    document.querySelectorAll('[data-quick]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const type = btn.getAttribute('data-quick');
+        if(type==='breathe'){ openBreath(); }
+        else if(type==='walk'){ toast('Set a 5‑minute timer and step outside if you can 🌿'); }
+        else if(type==='journal'){ insertPrompt(); }
+        else if(type==='hydrate'){ toast('Sip some water now 💧'); }
+      });
+    });
+    function insertPrompt(){
+      const prompts = [
+        "What’s one small win from today?",
+        "If your emotion had a color, what would it be and why?",
+        "What do you need more of tomorrow?",
+        "Name 3 things you can control today."
+      ];
+      const p = prompts[Math.floor(Math.random()*prompts.length)];
+      noteInput.value = (noteInput.value? noteInput.value + '\n' : '') + "Prompt: " + p;
+      noteInput.focus();
+      runSentiment();
+      toast('Added a gentle prompt to your note.');
+    }
+
+    // Breath mini overlay
+    function openBreath(){
+      const overlay = document.createElement('div');
+      overlay.className = 'fixed inset-0 z-50 flex items-center justify-center p-6';
+      overlay.innerHTML = `
+        <div class="absolute inset-0" style="background:rgba(10,12,30,0.6)"></div>
+        <div class="relative glass rounded-2xl p-6 w-full max-w-sm text-center">
+          <div class="text-sm text-indigo-200/70 mb-2">2‑minute breathing</div>
+          <div class="text-xl font-bold mb-4">Inhale • Exhale</div>
+          <div id="breathBall" class="mx-auto rounded-full" style="width:120px;height:120px;background:linear-gradient(135deg,#6ee7f9,#a78bfa); box-shadow:0 0 40px rgba(167,139,250,.35)"></div>
+          <div id="breathCue" class="mt-4 text-indigo-100/90">Inhale…</div>
+          <div class="mt-5 flex justify-center gap-3">
+            <button id="closeBreath" class="btn glass px-4 py-2 rounded-lg">Close</button>
+            <button id="restartBreath" class="btn px-4 py-2 rounded-lg text-slate-900 font-semibold" style="background:linear-gradient(90deg,#6ee7f9,#a78bfa)">Restart</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+      let running = true;
+      let t = 0;
+      const ball = overlay.querySelector('#breathBall');
+      const cue = overlay.querySelector('#breathCue');
+      function loop(){
+        if(!running) return;
+        // 4s inhale -> 6s exhale cycle
+        const cycle = 10000;
+        const ms = (t%cycle);
+        const phase = ms<4000 ? 'inhale' : 'exhale';
+        const p = ms<4000 ? (ms/4000) : (1 - ((ms-4000)/6000));
+        const size = 120 + p*60;
+        ball.style.width = size+'px';
+        ball.style.height = size+'px';
+        cue.textContent = phase==='inhale' ? 'Inhale…' : 'Exhale…';
+        t += 16;
+        requestAnimationFrame(loop);
+      }
+      loop();
+      overlay.querySelector('#closeBreath').onclick = ()=>{ running=false; overlay.remove(); };
+      overlay.querySelector('#restartBreath').onclick = ()=>{ t=0; };
+      overlay.addEventListener('click', e=>{ if(e.target===overlay) { running=false; overlay.remove(); }});
+    }
+
+    // Trend chart (tiny custom canvas renderer for line/bar views)
+    let chart = null;
+    function drawChart(){
+      const ctx = trendCanvas.getContext('2d');
+      const range = parseInt(rangeSelect.value,10);
+      const data = getRangeEntries(range);
+
+      // Resize canvas for crisp lines
+      const dpr = window.devicePixelRatio || 1;
+      const width = trendCanvas.clientWidth;
+      const height = trendCanvas.getAttribute('height');
+      trendCanvas.width = width * dpr;
+      trendCanvas.height = height * dpr;
+      ctx.scale(dpr, dpr);
+
+      // Clear
+      ctx.clearRect(0,0,width,height);
+
+      // Axes and grid
+      const pad = 28;
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for(let i=0;i<5;i++){
+        const y = pad + (height-2*pad) * (i/4);
+        ctx.moveTo(pad,y);
+        ctx.lineTo(width-pad,y);
+      }
+      ctx.stroke();
+
+      // No data
+      if(data.length===0){
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.font = '14px Inter, sans-serif';
+        ctx.fillText('No data yet. Save your first check-in to see trends.', pad, height/2);
+        return;
+      }
+
+      // Normalize points (mood: 1..5)
+      const stepX = (width - 2*pad) / Math.max(1,data.length-1);
+      const toY = (m)=> pad + (height-2*pad) * (1 - (m-1)/4);
+
+      if(state.view==='line'){
+        // Smooth line
+        ctx.lineWidth = 2;
+        const grad = ctx.createLinearGradient(pad,0,width-pad,0);
+        grad.addColorStop(0,'#6ee7f9');
+        grad.addColorStop(1,'#a78bfa');
+        ctx.strokeStyle = grad;
+        ctx.beginPath();
+        data.forEach((e,i)=>{
+          const x = pad + i*stepX;
+          const y = toY(e.mood);
+          if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        });
+        ctx.stroke();
+        // Points
+        data.forEach((e,i)=>{
+          const x = pad + i*stepX;
+          const y = toY(e.mood);
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
+        });
+      } else {
+        // Bars
+        const barW = Math.max(6, stepX*0.5);
+        data.forEach((e,i)=>{
+          const x = pad + i*stepX - barW/2;
+          const y = toY(e.mood);
+          const h = (height - pad) - y;
+          const grad = ctx.createLinearGradient(0,y,0,y+h);
+          grad.addColorStop(0,'#6ee7f9');
+          grad.addColorStop(1,'#a78bfa');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, barW, h);
+        });
+      }
+
+      // X labels (sparse)
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.font = '11px Inter, sans-serif';
+      const step = Math.ceil(data.length/6);
+      data.forEach((e,i)=>{
+        if(i%step===0 || i===data.length-1){
+          const x = pad + i*stepX;
+          ctx.textAlign = 'center';
+          ctx.fillText(shortDate(e.date), x, height - 8);
+        }
+      });
+    }
+
+    function shortDate(date){
+      const d = new Date(date);
+      return d.toLocaleDateString(undefined,{month:'short', day:'numeric'});
+    }
+
+    // Stats
+    function updateStats(){
+      const range = parseInt(rangeSelect.value,10);
+      const data = getRangeEntries(range);
+      if(data.length===0){
+        avgMoodEl.textContent = '—';
+        posDaysEl.textContent = '—';
+        neuDaysEl.textContent = '—';
+        lowDaysEl.textContent = '—';
+        return;
+      }
+      const avg = data.reduce((s,e)=>s+e.mood,0)/data.length;
+      const pos = data.filter(e=>e.mood>=4).length;
+      const neu = data.filter(e=>e.mood===3).length;
+      const low = data.filter(e=>e.mood<=2).length;
+      avgMoodEl.textContent = avg.toFixed(2);
+      posDaysEl.textContent = pos;
+      neuDaysEl.textContent = neu;
+      lowDaysEl.textContent = low;
+    }
+
+    // Get entries within last N days inclusive
+    function getRangeEntries(days){
+      const now = new Date(); now.setHours(0,0,0,0);
+      const start = new Date(now); start.setDate(now.getDate() - (days-1));
+      return state.entries
+        .filter(e=> {
+          const d = new Date(e.date); d.setHours(0,0,0,0);
+          return d>=start && d<=now;
+        })
+        .sort((a,b)=> new Date(a.date)-new Date(b.date));
+    }
+
+    // History list with selective updates
+    function renderHistory(){
+      const items = [...state.entries].sort((a,b)=> new Date(b.date)-new Date(a.date)).slice(0,20);
+      // Diff-based update
+      const existing = new Map();
+      Array.from(historyList.children).forEach(li=>{
+        existing.set(li.getAttribute('data-id'), li);
+      });
+      const nextIds = new Set(items.map(i=> String(i.id)));
+      // remove old
+      existing.forEach((li,id)=>{ if(!nextIds.has(id)) li.remove(); });
+      // add/update
+      items.forEach(e=>{
+        const id = String(e.id);
+        let li = existing.get(id);
+        const color = e.mood>=4 ? 'rgba(52,211,153,.25)' : e.mood<=2 ? 'rgba(239,68,68,.25)' : 'rgba(245,158,11,.25)';
+        if(!li){
+          li = document.createElement('li');
+          li.className = 'glass rounded-xl p-3';
+          li.setAttribute('data-id', id);
+          li.innerHTML = `
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="text-sm font-semibold">${formatDate(e.date)}</div>
+                <div class="text-xs text-indigo-200/70 mt-0.5">${escapeHTML(e.note||'')}</div>
+                <div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"></div>
+              </div>
+              <div class="shrink-0 text-right">
+                <div class="text-sm font-bold">${moods[e.mood-1]?.emoji||'🙂'} ${e.mood}/5</div>
+                <div class="text-xs mt-1 px-2 py-0.5 rounded-full" style="background:${color}">Sent: ${sentimentLabel(e.sentiment).text}</div>
+              </div>
+            </div>
+          `;
+          historyList.appendChild(li);
+        } else {
+          // update selective fields
+          li.querySelector('.text-sm.font-semibold').textContent = formatDate(e.date);
+          li.querySelector('.text-xs.text-indigo-200\\/70').textContent = e.note||'';
+          li.querySelector('.shrink-0 .text-sm.font-bold').textContent = `${moods[e.mood-1]?.emoji||'🙂'} ${e.mood}/5`;
+          const badge = li.querySelector('.shrink-0 .text-xs.mt-1');
+          badge.textContent = `Sent: ${sentimentLabel(e.sentiment).text}`;
+          badge.style.background = color;
+        }
+        // chips section
+        const chipsWrap = li.querySelector('div.flex.flex-wrap.gap-1\\.5');
+        chipsWrap.innerHTML = '';
+        (e.chips||[]).slice(0,6).forEach(c=>{
+          const chip = document.createElement('span');
+          chip.className = 'glass px-2 py-0.5 rounded-full';
+          chip.textContent = `#${c}`;
+          chipsWrap.appendChild(chip);
+        });
+      });
+    }
+
+    function escapeHTML(str){
+      return String(str).replace(/[&<>"']/g, s=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    // Date in header
+    function renderToday(){
+      const d = new Date();
+      todayLabel.textContent = d.toLocaleDateString(undefined, {weekday:'long', month:'short', day:'numeric'});
+    }
+
+    // View toggle
+    toggleViewBtn.addEventListener('click', ()=>{
+      state.view = state.view==='line' ? 'bar' : 'line';
+      toggleViewBtn.textContent = state.view==='line' ? 'Bars' : 'Line';
+      drawChart();
+    });
+    rangeSelect.addEventListener('change', ()=>{ drawChart(); updateStats(); });
+
+    // Toast helper
+    function toast(msg){
+      const el = document.createElement('div');
+      el.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 glass rounded-xl px-4 py-2';
+      el.textContent = msg;
+      document.body.appendChild(el);
+      setTimeout(()=>{ el.style.opacity='0'; el.style.transition='opacity .4s'; }, 1800);
+      setTimeout(()=> el.remove(), 2300);
+    }
+
+    // Initial render
+    function renderAll(){
+      drawChart();
+      updateStats();
+      renderHistory();
+    }
+
+    // Kickoff
+    renderMoodButtons();
+    renderToday();
+    renderAll();
+    newTip();
+    runSentiment();
+
+    // Responsive redraw on resize
+    window.addEventListener('resize', drawChart);
+  </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'97e559a143219f41',t:'MTc1Nzc0MjQ0OS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
